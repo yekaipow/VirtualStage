@@ -151,4 +151,70 @@ class DaemonCommandParserTest {
         assertNull(DaemonCommandParser.parseMuteTask("MUTE_TASK 42 maybe"))
         assertNull(DaemonCommandParser.parseMuteTask("MUTE_TASK 42"))
     }
+
+    @Test
+    fun parseInputSwipe_validAndClamped() {
+        val swipe = DaemonCommandParser.parseInputSwipe("INPUT_SWIPE 3 100.5 200 300 800 240")!!
+        assertEquals(3, swipe.displayId)
+        assertEquals(100.5f, swipe.x1, 0.001f)
+        assertEquals(200f, swipe.y1, 0.001f)
+        assertEquals(300f, swipe.x2, 0.001f)
+        assertEquals(800f, swipe.y2, 0.001f)
+        assertEquals(240L, swipe.durationMs)
+
+        val defaults = DaemonCommandParser.parseInputSwipe("INPUT_SWIPE 5 0 0 10 10")!!
+        assertEquals(260L, defaults.durationMs)
+
+        val clamped = DaemonCommandParser.parseInputSwipe("INPUT_SWIPE 5 0 0 10 10 99999")!!
+        assertEquals(5000L, clamped.durationMs)
+
+        assertNull(DaemonCommandParser.parseInputSwipe("INPUT_SWIPE 0 0 0 10 10"))
+        assertNull(DaemonCommandParser.parseInputSwipe("INPUT_SWIPE 5 0 0 10"))
+        assertNull(DaemonCommandParser.parseInputSwipe("INPUT_SWIPE 5 0 NaN 10 10"))
+    }
+
+    @Test
+    fun parseInputText_decodesBase64() {
+        val b64 = java.util.Base64.getEncoder()
+            .encodeToString("你好 A1".toByteArray(Charsets.UTF_8))
+        val req = DaemonCommandParser.parseInputText("INPUT_TEXT 7 $b64")!!
+        assertEquals(7, req.displayId)
+        assertEquals("你好 A1", req.text)
+
+        assertNull(DaemonCommandParser.parseInputText("INPUT_TEXT 0 $b64"))
+        assertNull(DaemonCommandParser.parseInputText("INPUT_TEXT 7"))
+        assertNull(DaemonCommandParser.parseInputText("INPUT_TEXT 7 %%%not-base64%%%"))
+    }
+
+    @Test
+    fun parseDumpUi_appliesDefaultsAndClamps() {
+        val defaults = DaemonCommandParser.parseDumpUi("DUMP_UI 12")!!
+        assertEquals(12, defaults.displayId)
+        assertEquals(800, defaults.maxNodes)
+
+        // 0 is the physical display: allowed for read-only dumping.
+        val main = DaemonCommandParser.parseDumpUi("DUMP_UI 0 4000")!!
+        assertEquals(0, main.displayId)
+        assertEquals(4000, main.maxNodes)
+
+        assertEquals(50, DaemonCommandParser.parseDumpUi("DUMP_UI 12 1")!!.maxNodes)
+        assertEquals(4000, DaemonCommandParser.parseDumpUi("DUMP_UI 12 99999")!!.maxNodes)
+        assertEquals(800, DaemonCommandParser.parseDumpUi("DUMP_UI 12 abc")!!.maxNodes)
+
+        assertNull(DaemonCommandParser.parseDumpUi("DUMP_UI"))
+        assertNull(DaemonCommandParser.parseDumpUi("DUMP_UI -3"))
+        assertNull(DaemonCommandParser.parseDumpUi("DUMP_UI abc"))
+    }
+
+    @Test
+    fun parseTapNode_requiresDisplayAndNode() {
+        val req = DaemonCommandParser.parseTapNode("TAP_NODE 5 3")!!
+        assertEquals(5, req.displayId)
+        assertEquals(3, req.nodeId)
+
+        assertEquals(0, DaemonCommandParser.parseTapNode("TAP_NODE 0 0")!!.displayId)
+        assertNull(DaemonCommandParser.parseTapNode("TAP_NODE 5"))
+        assertNull(DaemonCommandParser.parseTapNode("TAP_NODE x 3"))
+        assertNull(DaemonCommandParser.parseTapNode("TAP_NODE 5 -1"))
+    }
 }

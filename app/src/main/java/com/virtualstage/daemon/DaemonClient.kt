@@ -89,11 +89,11 @@ internal object DaemonClient {
         return false
     }
 
-    fun sendCommand(cmd: String): String? {
+    fun sendCommand(cmd: String, timeoutMs: Int = 3000): String? {
         return try {
             LocalSocket().use { sock ->
                 sock.connect(LocalSocketAddress(StageConstants.DAEMON_SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT))
-                sock.soTimeout = 3000
+                sock.soTimeout = timeoutMs
                 val writer = BufferedWriter(OutputStreamWriter(sock.outputStream, StandardCharsets.UTF_8))
                 val reader = BufferedReader(InputStreamReader(sock.inputStream, StandardCharsets.UTF_8))
                 writer.write(cmd)

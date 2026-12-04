@@ -168,6 +168,12 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
+    testOptions {
+        // The MCP transport test drives a real loopback socket; android.util.Log
+        // must degrade to a no-op instead of throwing "not mocked".
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 kotlin {

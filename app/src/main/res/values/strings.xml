@@ -305,4 +305,46 @@
     <string name="update_action_download">Download APK</string>
     <string name="update_action_changelog">Changelog</string>
     <string name="update_action_later">Later</string>
+
+    <!-- MCP server -->
+    <string name="mcp_card_title">MCP Server</string>
+    <string name="mcp_card_desc">Expose staged virtual displays as MCP tools (tap / swipe / key / text / dump) over loopback HTTP.</string>
+    <string name="mcp_toggle_enable">Service status</string>
+    <string name="mcp_port_label">Port</string>
+    <string name="mcp_token_label">Access token (optional)</string>
+    <string name="mcp_token_hint">Leave empty to allow any local client</string>
+    <string name="mcp_action_apply">Apply</string>
+    <string name="mcp_action_copy_config">Copy client config</string>
+    <string name="mcp_state_running">Running</string>
+    <string name="mcp_state_stopped">Stopped</string>
+    <string name="mcp_state_error">Failed: %1$s</string>
+    <string name="mcp_endpoint_label">Endpoint</string>
+    <string name="mcp_requests_label">Requests</string>
+    <string name="mcp_adb_hint">Run `adb forward tcp:%1$d tcp:%1$d` once, then point your MCP client at the endpoint above.</string>
+    <string name="mcp_accessibility_title">Accessibility fallback</string>
+    <string name="mcp_accessibility_enabled">Accessibility service enabled (not required)</string>
+    <string name="mcp_accessibility_disabled">Off — dumps already run as root; this is only a fallback</string>
+    <string name="mcp_action_open_accessibility">Open settings</string>
+    <string name="mcp_keepalive_title">Overlay keep-alive</string>
+    <string name="mcp_keepalive_on">Active: 1×1 window parked off-screen (-1000, -1000)</string>
+    <string name="mcp_keepalive_need_permission">Missing overlay permission, not created</string>
+    <string name="mcp_keepalive_failed">Failed to create the window</string>
+    <string name="mcp_keepalive_idle">Created automatically when the service starts</string>
+    <string name="mcp_action_grant_overlay">Grant</string>
+    <string name="mcp_accessibility_label">VirtualStage UI Bridge</string>
+    <string name="mcp_accessibility_summary">Optional fallback that reads virtual-display hierarchies when the root channel fails</string>
+    <string name="mcp_accessibility_description">Used only when you call the MCP dump tool: it lets VirtualStage read the control tree of staged virtual displays. It does not observe your typing or act on its own.</string>
+    <string name="mcp_invalid_port">Port must be between %1$d and %2$d</string>
+    <string name="mcp_config_copied">Client config copied</string>
+    <string name="mcp_notification_channel">MCP server</string>
+    <string name="mcp_notification_channel_desc">Shown while the local MCP endpoint is running</string>
+    <string name="mcp_notification_title">VirtualStage MCP</string>
+    <string name="mcp_notification_starting">Starting local endpoint…</string>
+    <string name="mcp_notification_running">Listening on 127.0.0.1:%1$d/mcp</string>
+    <string name="mcp_notification_running_shifted">Port %1$d is busy, listening on 127.0.0.1:%2$d/mcp instead</string>
+    <string name="mcp_notification_failed">Port %1$d unavailable: %2$s</string>
+    <string name="mcp_error_port_busy">Port %1$d and the next %2$d ports are all in use. Pick another port.</string>
+    <string name="mcp_port_shifted_hint">Port %1$d is in use; the service moved to %2$d. Copy the config again or set the port to %2$d.</string>
+    <string name="mcp_action_stop">Stop</string>
+    <string name="mcp_action_start">Start</string>
 </resources>

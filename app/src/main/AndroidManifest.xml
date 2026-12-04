@@ -81,6 +81,28 @@
                 android:value="Floating picture-in-picture preview overlay for staged virtual-display apps" />
         </service>
 
+        <service
+            android:name=".mcp.McpServerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Loopback MCP server exposing virtual-display automation tools" />
+        </service>
+
+        <service
+            android:name=".mcp.StageAccessibilityService"
+            android:exported="true"
+            android:label="@string/mcp_accessibility_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/stage_accessibility_config" />
+        </service>
+
         <receiver
             android:name=".receiver.BootCompletedReceiver"
             android:exported="false">

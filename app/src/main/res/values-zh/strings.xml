@@ -305,4 +305,46 @@
     <string name="update_action_download">下载 APK</string>
     <string name="update_action_changelog">更新日志</string>
     <string name="update_action_later">稍后</string>
+
+    <!-- MCP 服务 -->
+    <string name="mcp_card_title">MCP 服务</string>
+    <string name="mcp_card_desc">把挂起的虚拟屏暴露成 MCP 工具（点击 / 滑动 / 按键 / 输入 / dump），通过本机回环 HTTP 提供服务。</string>
+    <string name="mcp_toggle_enable">服务状态</string>
+    <string name="mcp_port_label">端口</string>
+    <string name="mcp_token_label">访问令牌（可选）</string>
+    <string name="mcp_token_hint">留空表示允许任意本机客户端连接</string>
+    <string name="mcp_action_apply">应用</string>
+    <string name="mcp_action_copy_config">复制客户端配置</string>
+    <string name="mcp_state_running">运行中</string>
+    <string name="mcp_state_stopped">已停止</string>
+    <string name="mcp_state_error">启动失败：%1$s</string>
+    <string name="mcp_endpoint_label">接入地址</string>
+    <string name="mcp_requests_label">已处理请求</string>
+    <string name="mcp_adb_hint">先在电脑上执行一次 `adb forward tcp:%1$d tcp:%1$d`，再让 MCP 客户端连接上面的地址。</string>
+    <string name="mcp_accessibility_title">无障碍兜底</string>
+    <string name="mcp_accessibility_enabled">无障碍服务已开启（非必需）</string>
+    <string name="mcp_accessibility_disabled">未开启 —— dump 已由 root 直接读取，这里只是兜底</string>
+    <string name="mcp_action_open_accessibility">去开启</string>
+    <string name="mcp_keepalive_title">悬浮窗保活</string>
+    <string name="mcp_keepalive_on">已启用：1×1 窗口置于屏幕外（-1000, -1000）</string>
+    <string name="mcp_keepalive_need_permission">缺少悬浮窗权限，未能创建</string>
+    <string name="mcp_keepalive_failed">窗口创建失败</string>
+    <string name="mcp_keepalive_idle">服务启动后自动创建</string>
+    <string name="mcp_action_grant_overlay">去授权</string>
+    <string name="mcp_accessibility_label">VirtualStage UI 桥</string>
+    <string name="mcp_accessibility_summary">可选兜底：root 通道不可用时改由无障碍读取虚拟屏层级</string>
+    <string name="mcp_accessibility_description">仅在你调用 MCP 的 dump 工具时使用：让 VirtualStage 读取已挂起虚拟屏的控件树。它不会监听你的输入，也不会自行操作。</string>
+    <string name="mcp_invalid_port">端口必须在 %1$d 到 %2$d 之间</string>
+    <string name="mcp_config_copied">已复制客户端配置</string>
+    <string name="mcp_notification_channel">MCP 服务</string>
+    <string name="mcp_notification_channel_desc">本机 MCP 端点运行期间显示</string>
+    <string name="mcp_notification_title">VirtualStage MCP</string>
+    <string name="mcp_notification_starting">正在启动本机端点…</string>
+    <string name="mcp_notification_running">正在监听 127.0.0.1:%1$d/mcp</string>
+    <string name="mcp_notification_running_shifted">端口 %1$d 被占用，已改用 127.0.0.1:%2$d/mcp</string>
+    <string name="mcp_notification_failed">端口 %1$d 不可用：%2$s</string>
+    <string name="mcp_error_port_busy">端口 %1$d 和后面 %2$d 个端口都被占用，请换一个端口</string>
+    <string name="mcp_port_shifted_hint">端口 %1$d 被占用，已自动改用 %2$d；请重新复制配置，或把端口改成 %2$d。</string>
+    <string name="mcp_action_stop">停止</string>
+    <string name="mcp_action_start">启动</string>
 </resources>

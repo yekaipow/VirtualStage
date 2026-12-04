@@ -74,6 +74,54 @@ final class DaemonCommandParser {
         }
     }
 
+    static final class InputSwipeRequest {
+        final int displayId;
+        final float x1;
+        final float y1;
+        final float x2;
+        final float y2;
+        final long durationMs;
+
+        InputSwipeRequest(int displayId, float x1, float y1, float x2, float y2, long durationMs) {
+            this.displayId = displayId;
+            this.x1 = x1;
+            this.y1 = y1;
+            this.x2 = x2;
+            this.y2 = y2;
+            this.durationMs = durationMs;
+        }
+    }
+
+    static final class InputTextRequest {
+        final int displayId;
+        final String text;
+
+        InputTextRequest(int displayId, String text) {
+            this.displayId = displayId;
+            this.text = text;
+        }
+    }
+
+    static final class DumpUiRequest {
+        final int displayId;
+        final int maxNodes;
+
+        DumpUiRequest(int displayId, int maxNodes) {
+            this.displayId = displayId;
+            this.maxNodes = maxNodes;
+        }
+    }
+
+    static final class TapNodeRequest {
+        final int displayId;
+        final int nodeId;
+
+        TapNodeRequest(int displayId, int nodeId) {
+            this.displayId = displayId;
+            this.nodeId = nodeId;
+        }
+    }
+
     static final class MuteTaskRequest {
         final int taskId;
         final boolean muted;
@@ -145,6 +193,60 @@ final class DaemonCommandParser {
             return null;
         }
         return new InputKeyRequest(displayId, keyCode);
+    }
+
+    static InputSwipeRequest parseInputSwipe(String cmdLine) {
+        String[] parts = splitTokens(cmdLine);
+        if (parts.length < 6) return null;
+        int displayId = parseIntOrDefault(parts, 1, -1);
+        float x1 = parseFiniteFloatOrNaN(parts[2]);
+        float y1 = parseFiniteFloatOrNaN(parts[3]);
+        float x2 = parseFiniteFloatOrNaN(parts[4]);
+        float y2 = parseFiniteFloatOrNaN(parts[5]);
+        if (displayId <= 0 || Float.isNaN(x1) || Float.isNaN(y1) || Float.isNaN(x2) || Float.isNaN(y2)) {
+            return null;
+        }
+        long durationMs = clampInt((int) parseLongOrDefault(parts, 6, 260L), 30, 5000);
+        return new InputSwipeRequest(displayId, x1, y1, x2, y2, durationMs);
+    }
+
+    static InputTextRequest parseInputText(String cmdLine) {
+        String[] parts = splitTokens(cmdLine);
+        if (parts.length < 3) return null;
+        int displayId = parseIntOrDefault(parts, 1, -1);
+        if (displayId <= 0) return null;
+        String decoded;
+        try {
+            byte[] raw = java.util.Base64.getDecoder().decode(parts[2]);
+            decoded = new String(raw, StandardCharsets.UTF_8);
+        } catch (Throwable ignored) {
+            return null;
+        }
+        if (decoded.isEmpty()) return null;
+        return new InputTextRequest(displayId, decoded);
+    }
+
+    /**
+     * DUMP_UI &lt;displayId&gt; [maxNodes]
+     * displayId 0 is the physical screen, which is legal for dumping (read-only).
+     */
+    static DumpUiRequest parseDumpUi(String cmdLine) {
+        String[] parts = splitTokens(cmdLine);
+        if (parts.length < 2) return null;
+        int displayId = parseIntOrDefault(parts, 1, -1);
+        if (displayId < 0) return null;
+        int maxNodes = clampInt(parseIntOrDefault(parts, 2, 800), 50, 4000);
+        return new DumpUiRequest(displayId, maxNodes);
+    }
+
+    /** TAP_NODE &lt;displayId&gt; &lt;nodeId&gt; */
+    static TapNodeRequest parseTapNode(String cmdLine) {
+        String[] parts = splitTokens(cmdLine);
+        if (parts.length < 3) return null;
+        int displayId = parseIntOrDefault(parts, 1, -1);
+        int nodeId = parseIntOrDefault(parts, 2, -1);
+        if (displayId < 0 || nodeId < 0) return null;
+        return new TapNodeRequest(displayId, nodeId);
     }
 
     static MuteTaskRequest parseMuteTask(String cmdLine) {

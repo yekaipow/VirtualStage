@@ -21,3 +21,7 @@
 -keep class com.virtualstage.receiver.BootCompletedReceiver { *; }
 
 -dontwarn androidx.compose.**
+
+# MCP server, tools and accessibility bridge are reached through the manifest,
+# reflection-free but kept explicit so R8 does not rename tool schema holders.
+-keep class com.virtualstage.mcp.** { *; }

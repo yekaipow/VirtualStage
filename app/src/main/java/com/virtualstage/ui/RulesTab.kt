@@ -2,9 +2,13 @@ package com.virtualstage.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,12 +37,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
@@ -57,6 +67,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,6 +86,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.virtualstage.BuildConfig
 import com.virtualstage.R
+import com.virtualstage.mcp.McpPrefs
+import com.virtualstage.mcp.McpRuntime
+import com.virtualstage.mcp.McpServerService
+import com.virtualstage.mcp.UiHierarchy
 import com.virtualstage.model.ConfigBackupCodec
 import com.virtualstage.model.StageConfig
 import com.virtualstage.receiver.StageNotificationHelper
@@ -83,10 +98,12 @@ import com.virtualstage.util.AppLocaleHelper
 import com.virtualstage.util.UpdateChecker
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
+import org.json.JSONObject
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -169,6 +186,7 @@ fun RulesTab(
             ) {
                 item { SafetyCard(config = config, onChange = onChange) }
                 item { VirtualDisplayCard(config = config, onChange = onChange) }
+                item { McpServerCard() }
                 item { AppearanceCard() }
                 item {
                     OutlinedButton(
@@ -198,6 +216,7 @@ fun RulesTab(
             item { BlackoutFallbackCard(config = config, onChange = onChange) }
             item { SafetyCard(config = config, onChange = onChange) }
             item { VirtualDisplayCard(config = config, onChange = onChange) }
+            item { McpServerCard() }
             item { AppearanceCard() }
             item {
                 OutlinedButton(
@@ -1327,6 +1346,333 @@ private fun AboutCard() {
                     Spacer(Modifier.size(8.dp))
                     Text(stringResource(R.string.action_check_update))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun McpServerCard() {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(McpPrefs.isEnabled(context)) }
+    var portInput by remember { mutableStateOf(McpPrefs.port(context).toString()) }
+    var tokenInput by remember { mutableStateOf(McpPrefs.token(context)) }
+    var statusTick by remember { mutableIntStateOf(0) }
+    var accessibilityOn by remember { mutableStateOf(UiHierarchy.isAvailable) }
+    var overlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2000)
+            statusTick++
+            accessibilityOn = UiHierarchy.isAvailable
+            val granted = Settings.canDrawOverlays(context)
+            if (granted != overlayGranted) {
+                overlayGranted = granted
+                // Granted while the service was already up: rebuild the 1px window.
+                if (granted && McpRuntime.isRunning && !McpRuntime.keepAliveActive) {
+                    McpServerService.restart(context)
+                }
+            }
+        }
+    }
+
+    val running = remember(statusTick) { McpRuntime.isRunning }
+    val requestCount = remember(statusTick) { McpRuntime.requestCount }
+    val lastError = remember(statusTick) { McpRuntime.lastError }
+    val activePort = remember(statusTick, enabled) { McpPrefs.activePort(context) }
+    val requestedPort = remember(statusTick) { McpRuntime.requestedPort }
+    val fellBack = remember(statusTick) { McpRuntime.fellBack }
+    val keepAliveActive = remember(statusTick) { McpRuntime.keepAliveActive }
+    val endpoint = remember(activePort) { McpPrefs.endpoint(activePort) }
+
+    fun applyPortAndToken(): Boolean {
+        val parsed = portInput.trim().toIntOrNull()
+        if (parsed == null || parsed !in McpPrefs.MIN_PORT..McpPrefs.MAX_PORT) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.mcp_invalid_port, McpPrefs.MIN_PORT, McpPrefs.MAX_PORT),
+                Toast.LENGTH_SHORT
+            ).show()
+            return false
+        }
+        McpPrefs.setPort(context, parsed)
+        McpPrefs.setToken(context, tokenInput)
+        return true
+    }
+
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Computer,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = stringResource(R.string.mcp_card_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Text(
+                text = stringResource(R.string.mcp_card_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.mcp_toggle_enable),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = stringResource(
+                            if (running) R.string.mcp_state_running else R.string.mcp_state_stopped
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (running) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Button(
+                    onClick = {
+                        if (running) {
+                            enabled = false
+                            McpPrefs.setEnabled(context, false)
+                            McpServerService.stop(context)
+                        } else {
+                            if (applyPortAndToken()) {
+                                enabled = true
+                                McpPrefs.setEnabled(context, true)
+                                McpServerService.start(context)
+                            }
+                        }
+                        statusTick++
+                    },
+                    colors = if (running) {
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    } else {
+                        ButtonDefaults.buttonColors()
+                    }
+                ) {
+                    Icon(
+                        imageVector = if (running) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        stringResource(
+                            if (running) R.string.mcp_action_stop else R.string.mcp_action_start
+                        )
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = portInput,
+                    onValueChange = { input -> portInput = input.filter { it.isDigit() }.take(5) },
+                    label = { Text(stringResource(R.string.mcp_port_label)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(
+                    onClick = {
+                        if (applyPortAndToken() && enabled) McpServerService.restart(context)
+                    }
+                ) {
+                    Text(stringResource(R.string.mcp_action_apply))
+                }
+            }
+
+            OutlinedTextField(
+                value = tokenInput,
+                onValueChange = { tokenInput = it.take(96) },
+                label = { Text(stringResource(R.string.mcp_token_label)) },
+                placeholder = { Text(stringResource(R.string.mcp_token_hint)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "${stringResource(R.string.mcp_endpoint_label)}  $endpoint",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                    )
+                    Text(
+                        text = "${stringResource(R.string.mcp_requests_label)}  $requestCount",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = stringResource(R.string.mcp_adb_hint, activePort),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (running && fellBack && requestedPort > 0) {
+                Text(
+                    text = stringResource(R.string.mcp_port_shifted_hint, requestedPort, activePort),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
+
+            if (lastError.isNotBlank() && !running) {
+                Text(
+                    text = stringResource(R.string.mcp_state_error, lastError),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.mcp_accessibility_title),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                    )
+                    Text(
+                        text = stringResource(
+                            if (accessibilityOn) R.string.mcp_accessibility_enabled
+                            else R.string.mcp_accessibility_disabled
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (accessibilityOn) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.mcp_action_open_accessibility))
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.mcp_keepalive_title),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                    )
+                    Text(
+                        text = stringResource(
+                            when {
+                                running && keepAliveActive -> R.string.mcp_keepalive_on
+                                running && !overlayGranted -> R.string.mcp_keepalive_need_permission
+                                running -> R.string.mcp_keepalive_failed
+                                else -> R.string.mcp_keepalive_idle
+                            }
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (running && keepAliveActive) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (!overlayGranted) {
+                    TextButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        Uri.parse("package:${context.packageName}")
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                    ) {
+                        Text(stringResource(R.string.mcp_action_grant_overlay))
+                    }
+                }
+            }
+
+            OutlinedButton(
+                onClick = {
+                    val token = McpPrefs.token(context)
+                    val client = JSONObject()
+                        .put(
+                            "mcpServers",
+                            JSONObject().put(
+                                "virtualstage",
+                                JSONObject()
+                                    .put("type", "http")
+                                    .put("url", McpPrefs.endpoint(activePort))
+                                    .put(
+                                        "headers",
+                                        if (token.isEmpty()) JSONObject()
+                                        else JSONObject().put("Authorization", "Bearer $token")
+                                    )
+                            )
+                        )
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(
+                        ClipData.newPlainText("VirtualStage MCP", client.toString(2))
+                    )
+                    Toast.makeText(context, R.string.mcp_config_copied, Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ContentCopy,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(stringResource(R.string.mcp_action_copy_config))
             }
         }
     }

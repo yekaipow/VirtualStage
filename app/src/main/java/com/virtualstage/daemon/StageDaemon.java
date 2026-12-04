@@ -70,6 +70,7 @@ public final class StageDaemon {
     private final FrameCaptureService captureService;
     private final H264PreviewService h264Service;
     private final InputInjectionService inputService;
+    private final RootUiDumper uiDumper = new RootUiDumper();
     private final StagedAudioMuteManager muteManager;
     private final StageResourceMonitor resourceMonitor;
     private final StageSafetyPolicy safetyPolicy = new StageSafetyPolicy();
@@ -476,6 +477,90 @@ public final class StageDaemon {
                     boolean injected = inputService.injectKey(req.displayId, req.keyCode);
                     return new JSONObject().put("ok", true).put("injected", injected).toString();
                 }
+                case "INPUT_SWIPE": {
+                    DaemonCommandParser.InputSwipeRequest req = DaemonCommandParser.parseInputSwipe(cmdLine);
+                    if (req == null) return errorJson("invalid INPUT_SWIPE args");
+                    boolean injected = inputService.injectSwipe(
+                            req.displayId, req.x1, req.y1, req.x2, req.y2, req.durationMs);
+                    return new JSONObject()
+                            .put("ok", true)
+                            .put("injected", injected)
+                            .put("displayId", req.displayId)
+                            .put("durationMs", req.durationMs)
+                            .toString();
+                }
+                case "INPUT_TEXT": {
+                    DaemonCommandParser.InputTextRequest req = DaemonCommandParser.parseInputText(cmdLine);
+                    if (req == null) return errorJson("invalid INPUT_TEXT args");
+                    int dispatched = inputService.injectText(req.displayId, req.text);
+                    return new JSONObject()
+                            .put("ok", true)
+                            .put("displayId", req.displayId)
+                            .put("requested", req.text.length())
+                            .put("dispatched", dispatched)
+                            .toString();
+                }
+                case "DUMP_UI": {
+                    DaemonCommandParser.DumpUiRequest req = DaemonCommandParser.parseDumpUi(cmdLine);
+                    if (req == null) return errorJson("invalid DUMP_UI args");
+                    try {
+                        return uiDumper.dump(req.displayId, req.maxNodes).toString();
+                    } catch (Throwable t) {
+                        // Root UI automation is best-effort: the app falls back to its own
+                        // accessibility bridge, so report the reason instead of failing hard.
+                        return errorJson("root dump failed: " + t.getMessage());
+                    }
+                }
+                case "TAP_NODE": {
+                    DaemonCommandParser.TapNodeRequest req = DaemonCommandParser.parseTapNode(cmdLine);
+                    if (req == null) return errorJson("invalid TAP_NODE args");
+                    String strategy = uiDumper.clickNode(req.displayId, req.nodeId);
+                    if (strategy != null) {
+                        return new JSONObject()
+                                .put("ok", true)
+                                .put("displayId", req.displayId)
+                                .put("nodeId", req.nodeId)
+                                .put("method", strategy)
+                                .put("clicked", true)
+                                .put("label", uiDumper.nodeLabel(req.displayId, req.nodeId))
+                                .toString();
+                    }
+                    int[] center = uiDumper.nodeCenter(req.displayId, req.nodeId);
+                    if (center == null) {
+                        return errorJson("nodeId " + req.nodeId + " not in last dump of display " + req.displayId);
+                    }
+                    if (req.displayId == 0) {
+                        return errorJson("main display does not accept coordinate injection");
+                    }
+                    boolean injected = inputService.injectTap(req.displayId, center[0], center[1]);
+                    return new JSONObject()
+                            .put("ok", true)
+                            .put("displayId", req.displayId)
+                            .put("nodeId", req.nodeId)
+                            .put("method", "root-coordinate")
+                            .put("clicked", injected)
+                            .put("label", uiDumper.nodeLabel(req.displayId, req.nodeId))
+                            .put("x", center[0])
+                            .put("y", center[1])
+                            .toString();
+                }
+                case "TEXT_UI": {
+                    // Same wire format as INPUT_TEXT: TEXT_UI <displayId> <base64(utf-8)>
+                    DaemonCommandParser.InputTextRequest req = DaemonCommandParser.parseInputText(cmdLine);
+                    if (req == null) return errorJson("invalid TEXT_UI args");
+                    try {
+                        boolean committed = uiDumper.setText(req.displayId, req.text);
+                        return new JSONObject()
+                                .put("ok", true)
+                                .put("displayId", req.displayId)
+                                .put("committed", committed)
+                                .toString();
+                    } catch (Throwable t) {
+                        return errorJson("root set-text failed: " + t.getMessage());
+                    }
+                }
+                case "DISPLAYS":
+                    return buildDisplaysJson().toString();
                 case "ROTATE_VD": {
                     if (parts.length < 2) return errorJson("missing displayId");
                     int did = Integer.parseInt(parts[1]);
@@ -835,6 +920,77 @@ public final class StageDaemon {
         return uid;
     }
 
+    private JSONObject buildDisplaysJson() throws Exception {
+        displayPool.reapDeadSlots(taskQuery);
+        JSONArray displays = new JSONArray();
+        for (VirtualDisplayPool.StageSlot slot : displayPool.snapshotSlots()) {
+            VirtualDisplayPool.DisplayGeometry geo = displayPool.queryDisplayGeometry(slot);
+            String name = "";
+            try {
+                android.view.Display display = slot.virtualDisplay.getDisplay();
+                if (display != null) name = display.getName();
+            } catch (Throwable ignored) {
+            }
+
+            JSONArray tasksArr = new JSONArray();
+            String pkg = "";
+            String top = "";
+            int ownerTaskId = slot.ownerTaskId;
+            for (TaskSummary t : queryTasksOnDisplay(slot.displayId)) {
+                tasksArr.put(new JSONObject()
+                        .put("taskId", t.taskId)
+                        .put("packageName", t.packageName)
+                        .put("topActivity", t.topActivity)
+                        .put("visible", t.visible)
+                        .put("running", t.isRunning));
+                if (pkg.isEmpty() && !t.isHome && !t.packageName.isEmpty()) {
+                    pkg = t.packageName;
+                    top = t.topActivity;
+                    if (ownerTaskId <= 0) ownerTaskId = t.taskId;
+                }
+            }
+
+            displays.put(new JSONObject()
+                    .put("displayId", slot.displayId)
+                    .put("name", name)
+                    .put("width", geo.logicalWidth)
+                    .put("height", geo.logicalHeight)
+                    .put("dpi", slot.dpi)
+                    .put("rotation", geo.rotation)
+                    .put("taskId", ownerTaskId)
+                    .put("packageName", pkg)
+                    .put("topActivity", top)
+                    .put("frameCount", slot.frameCount.get())
+                    .put("lastFrameMs", slot.lastFrameMs.get())
+                    .put("wakeLockHeld", slot.displayWakeLock != null && slot.displayWakeLock.isHeld())
+                    .put("tasks", tasksArr));
+        }
+
+        JSONObject main = new JSONObject().put("displayId", 0);
+        try {
+            DisplayManager dm = systemContext.getSystemService(DisplayManager.class);
+            android.view.Display display0 = dm == null ? null : dm.getDisplay(android.view.Display.DEFAULT_DISPLAY);
+            if (display0 != null) {
+                android.util.DisplayMetrics metrics = new android.util.DisplayMetrics();
+                display0.getRealMetrics(metrics);
+                main.put("name", display0.getName());
+                main.put("width", metrics.widthPixels);
+                main.put("height", metrics.heightPixels);
+                main.put("dpi", metrics.densityDpi);
+                main.put("rotation", display0.getRotation());
+            }
+        } catch (Throwable t) {
+            main.put("error", String.valueOf(t.getMessage()));
+        }
+
+        return new JSONObject()
+                .put("ok", true)
+                .put("main", main)
+                .put("displays", displays)
+                .put("count", displays.length())
+                .put("inputReady", inputService.isReady());
+    }
+
     private JSONObject buildStatusJson() throws Exception {
         displayPool.reapDeadSlots(taskQuery);
         StageConfig cfg = readConfig();
@@ -869,6 +1025,7 @@ public final class StageDaemon {
                 .put("sessionHistoryCount", resourceMonitor.getHistoryCount())
                 .put("inputReady", inputService.isReady())
                 .put("inputBackend", inputService.getBackendName())
+                .put("uiDump", uiDumper.statusJson())
                 .put("stagedTasks", toJsonArray(staged, true))
                 .put("display0Tasks", toJsonArray(d0, false));
         if (Float.isFinite(bat.tempC)) {
