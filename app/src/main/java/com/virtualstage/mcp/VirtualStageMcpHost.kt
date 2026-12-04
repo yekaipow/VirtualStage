@@ -28,6 +28,7 @@ internal class VirtualStageMcpHost(
             "key" -> key(args)
             "text" -> text(args)
             "dump" -> dump(args)
+            "screenshot" -> screenshot(args)
             "tap_node" -> tapNode(args)
             "stage_app" -> stageApp(args)
             "unstage_app" -> unstageApp(args)
@@ -240,6 +241,13 @@ internal class VirtualStageMcpHost(
         return result(resolved)
     }
 
+    private fun screenshot(args: JSONObject): JSONObject {
+        val (target, _) = StageControl.resolveDisplay(context, args, allowMain = false, mainAction = "截图")
+        val maxEdge = args.optInt("maxEdge", DEFAULT_SHOT_MAX_EDGE).coerceIn(160, 2160)
+        val quality = args.optInt("quality", DEFAULT_SHOT_QUALITY).coerceIn(25, 95)
+        return result(StageControl.screenshot(context, target, maxEdge, quality))
+    }
+
     private fun tapNode(args: JSONObject): JSONObject {
         val (target, _) = StageControl.resolveDisplay(context, args, allowMain = true)
         val nodeId = requireInt(args, "nodeId")
@@ -382,6 +390,8 @@ internal class VirtualStageMcpHost(
 
     private companion object {
         const val DEFAULT_MAX_NODES = 1200
+        const val DEFAULT_SHOT_MAX_EDGE = 960
+        const val DEFAULT_SHOT_QUALITY = 75
 
         private fun schema(required: List<String>, properties: JSONObject): JSONObject {
             val obj = JSONObject()
@@ -549,6 +559,22 @@ internal class VirtualStageMcpHost(
                         .put("displayId", int("按虚拟屏归还（取其 taskId）", 1))
                         .put("all", bool("归还全部挂起任务", false))
                 )
+            ),
+            McpTool(
+                name = "screenshot",
+                title = "截图",
+                description = "截取目标虚拟屏当前画面，返回 JPEG 的 base64（字段 base64，可直接当图片数据用）。" +
+                    "画面先在 daemon 里栅格化，再按 maxEdge 缩放长边、按 quality 重新压缩，默认长边 960、质量 75。" +
+                    "返回里同时带 width/height（图片像素）、displayWidth/displayHeight（屏幕逻辑尺寸）和 bytes。" +
+                    "只支持虚拟屏，不支持主屏。",
+                inputSchema = schema(
+                    emptyList(),
+                    JSONObject()
+                        .put("displayId", displayIdProperty)
+                        .put("maxEdge", int("长边像素上限（160-2160），默认 960；越大越清晰也越大", 160, 2160))
+                        .put("quality", int("JPEG 质量（25-95），默认 75", 25, 95))
+                ),
+                readOnly = true
             ),
             McpTool(
                 name = "server_status",

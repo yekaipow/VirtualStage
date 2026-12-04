@@ -37,6 +37,9 @@ import kotlinx.coroutines.launch
 internal object DaemonClient {
     private const val TAG = "VirtualStage-Client"
 
+    /** Frame grab + JPEG encode of a full-size virtual display can take a moment on low-end SoCs. */
+    private const val SNAPSHOT_TIMEOUT_MS = 8000
+
     fun queryStatus(): DaemonStatus {
         val raw = sendCommand("STATUS") ?: return DaemonStatus(connected = false, error = "Daemon not running")
         return DaemonStatus.fromJson(raw)
@@ -181,6 +184,41 @@ internal object DaemonClient {
         } catch (t: Throwable) {
             Log.d(TAG, "fetchSnapshot D#$displayId failed: ${t.message}")
             SnapshotResult.Unavailable
+        }
+    }
+
+    /** JPEG snapshot kept encoded: callers that only need the bytes skip a decode. */
+    class SnapshotJpeg(
+        val jpeg: ByteArray,
+        val displayWidth: Int,
+        val displayHeight: Int,
+        val frameSeq: Long
+    )
+
+    fun fetchSnapshotJpeg(
+        displayId: Int,
+        maxEdge: Int = 960,
+        quality: Int = 75
+    ): SnapshotJpeg? {
+        return try {
+            LocalSocket().use { sock ->
+                sock.connect(LocalSocketAddress(StageConstants.DAEMON_SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT))
+                sock.soTimeout = SNAPSHOT_TIMEOUT_MS
+                val cmdBytes = "SNAPSHOT_BIN $displayId $maxEdge $quality -1\n".toByteArray(StandardCharsets.UTF_8)
+                sock.outputStream.write(cmdBytes)
+                sock.outputStream.flush()
+
+                val input = DataInputStream(BufferedInputStream(sock.inputStream, 64 * 1024))
+                val pkt = PreviewPacketCodec.readPacket(input)
+                if (pkt.status != StageConstants.PREVIEW_STATUS_FRAME || pkt.jpegBytes.isEmpty()) {
+                    null
+                } else {
+                    SnapshotJpeg(pkt.jpegBytes, pkt.displayWidth, pkt.displayHeight, pkt.frameSeq)
+                }
+            }
+        } catch (t: Throwable) {
+            Log.d(TAG, "fetchSnapshotJpeg D#$displayId failed: ${t.message}")
+            null
         }
     }
 

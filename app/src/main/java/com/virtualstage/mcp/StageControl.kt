@@ -1,6 +1,7 @@
 package com.virtualstage.mcp
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.view.KeyEvent
 import com.virtualstage.daemon.DaemonClient
 import java.util.Base64
@@ -110,7 +111,8 @@ internal object StageControl {
     fun resolveDisplay(
         context: Context,
         args: JSONObject,
-        allowMain: Boolean
+        allowMain: Boolean,
+        mainAction: String = "输入注入"
     ): Pair<DisplayTarget, DisplaysPayload> {
         val payload = displays(context)
         val explicit = if (args.has("displayId")) args.optInt("displayId", -1) else -1
@@ -121,7 +123,7 @@ internal object StageControl {
         }
         if (explicit == 0) {
             throw McpToolException(
-                "displayId=0 是物理主屏，输入注入只支持虚拟屏。请用 list_displays 里的虚拟屏 displayId。"
+                "displayId=0 是物理主屏，${mainAction}只支持虚拟屏。请用 list_displays 里的虚拟屏 displayId。"
             )
         }
 
@@ -229,6 +231,32 @@ internal object StageControl {
             .put("displayId", displayId)
             .put("requested", text.length)
             .put("dispatched", dispatched)
+    }
+
+    fun screenshot(context: Context, target: DisplayTarget, maxEdge: Int, quality: Int): JSONObject {
+        if (!DaemonClient.ensureDaemonRunning(context)) {
+            throw McpToolException("后台守护进程未运行，且启动失败（需要 Root 授权）")
+        }
+        val shot = DaemonClient.fetchSnapshotJpeg(target.displayId, maxEdge, quality)
+            ?: throw McpToolException(
+                "截屏失败：displayId=${target.displayId} 没有可用画面帧" +
+                    "（虚拟屏刚创建、应用还没绘制，或已被释放）"
+            )
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(shot.jpeg, 0, shot.jpeg.size, bounds)
+        return JSONObject()
+            .put("displayId", target.displayId)
+            .put("format", "jpeg")
+            .put("mimeType", "image/jpeg")
+            .put("width", bounds.outWidth)
+            .put("height", bounds.outHeight)
+            .put("displayWidth", shot.displayWidth)
+            .put("displayHeight", shot.displayHeight)
+            .put("maxEdge", maxEdge)
+            .put("quality", quality)
+            .put("bytes", shot.jpeg.size)
+            .put("frameSeq", shot.frameSeq)
+            .put("base64", Base64.getEncoder().encodeToString(shot.jpeg))
     }
 
     /**
